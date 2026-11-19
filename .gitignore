@@ -13,3 +13,6 @@ plans/
 
 # Left behind only if tests/reveal.sh is killed before its cleanup runs.
 tests/reveal-fixture/
+
+# Page snapshots the Playwright MCP server writes into the working directory.
+.playwright-mcp/
