@@ -1,56 +1,70 @@
-;;; markdown-beautify.el --- Description -*- lexical-binding: t; -*-
+;;; markdown-beautify.el --- Org-like look for markdown -*- lexical-binding: t; -*-
+
+;; Inherits core org faces so markdown follows the theme the way org does. See
+;; openspec change 025-markdown-rendering for why it hides no markup.
 
 (after! markdown-mode
+  ;; Defines the org-* faces without loading org itself.
+  (require 'org-faces)
 
-  (defun my/setup-markdown-faces ()
-    "Setup markdown faces dynamically based on current theme colors"
-    (let ((code-bg (doom-darken (doom-color 'bg) 0.15)))
-      (custom-set-faces!
-        `(markdown-header-delimiter-face :foreground "#616161" :height 0.9)
-        `(markdown-header-face-1 :height 1.4 :foreground ,(doom-color 'green) :weight extra-bold)
-        `(markdown-header-face-2 :height 1.3 :foreground ,(doom-color 'yellow) :weight extra-bold)
-        `(markdown-header-face-3 :height 1.2 :foreground ,(doom-color 'orange) :weight extra-bold)
-        `(markdown-header-face-4 :height 1.15 :foreground ,(doom-color 'red) :weight bold)
-        `(markdown-header-face-5 :height 1.1 :foreground ,(doom-color 'magenta) :weight bold)
-        `(markdown-header-face-6 :height 1.05 :foreground ,(doom-color 'blue) :weight semi-bold)
-        `(markdown-code-face :background ,code-bg :extend t)
-        `(markdown-inline-code-face :background ,code-bg))))
+  (custom-set-faces!
+    '(markdown-header-face-1 :inherit org-level-1)
+    '(markdown-header-face-2 :inherit org-level-2)
+    '(markdown-header-face-3 :inherit org-level-3)
+    '(markdown-header-face-4 :inherit org-level-4)
+    '(markdown-header-face-5 :inherit org-level-5)
+    '(markdown-header-face-6 :inherit org-level-6)
+    '(markdown-code-face :inherit org-block)
+    '(markdown-inline-code-face :inherit org-code))
 
-  (my/setup-markdown-faces)
+  ;; ponytail: an escaped \| inside a cell is drawn as a rule too; skip
+  ;; backslash-preceded pipes if that ever shows up in real tables.
+  (defun my/markdown-draw-tables (limit)
+    "Draw box rules over the pipes and separator rows of tables up to LIMIT."
+    (while (re-search-forward "^[ \t]*|.*$" limit t)
+      (let ((bol (match-beginning 0))
+            (eol (match-end 0)))
+        (when (save-excursion (goto-char bol) (markdown-table-at-point-p))
+          (let* ((sep (save-excursion
+                        (goto-char bol)
+                        (looking-at-p "[ \t]*|[ \t]*:?-[-:| \t]*$")))
+                 (pipes (save-excursion
+                          (goto-char bol)
+                          (let (ps)
+                            (while (search-forward "|" eol t)
+                              (push (1- (point)) ps))
+                            ps)))
+                 (first (car (last pipes)))
+                 (last (car pipes)))
+            (save-excursion
+              (goto-char bol)
+              (while (re-search-forward (if sep "[-:|]" "|") eol t)
+                (let* ((p (match-beginning 0))
+                       (glyph (cond ((not (eq (char-after p) ?|)) "─")
+                                    ((not sep) "│")
+                                    ((= p first) "├")
+                                    ((= p last) "┤")
+                                    (t "┼"))))
+                  (put-text-property p (1+ p) 'display
+                                     (propertize glyph 'face 'org-table)))))))))
+    nil)
 
-  ;; Update faces on theme change
-  (add-hook 'doom-load-theme-hook #'my/setup-markdown-faces)
+  (defun my/markdown-org-look ()
+    (setq-local font-lock-extra-managed-props
+                (cons 'display font-lock-extra-managed-props))
+    (font-lock-add-keywords
+     nil
+     '(;; A fence naming a language opens a block; a bare one is taken as the
+       ;; close, since telling a bare opening fence apart needs block parsing.
+       ("^[ \t]*\\(?:```\\|~~~\\)[ \t]*[^`~ \t\n].*\n?"
+        0 'org-block-begin-line prepend)
+       ("^[ \t]*\\(?:```\\|~~~\\)[ \t]*\\(?:\n\\|\\'\\)"
+        0 'org-block-end-line prepend)
+       (my/markdown-draw-tables)
+       ("^[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+\\(\\[[ xX]\\]\\)"
+        1 (list 'face 'org-checkbox
+                'display (if (equal (match-string 1) "[ ]") "☐" "☒"))
+        prepend))
+     'append))
 
-  ;; Hide markup characters when not editing current line
-  (defvar my/current-line '(0 . 0)
-    "(start . end) of current line in current buffer")
-
-  (make-variable-buffer-local 'my/current-line)
-
-  (defun my/unhide-current-line (limit)
-    "Font-lock function to show markup on current line"
-    (let ((start (max (point) (car my/current-line)))
-          (end (min limit (cdr my/current-line))))
-      (when (< start end)
-        (remove-text-properties start end
-                                '(invisible t display "" composition ""))
-        (goto-char limit)
-        t)))
-
-  (defun my/refontify-on-linemove ()
-    "Post-command-hook to refontify when moving lines"
-    (let* ((start (line-beginning-position))
-           (end (line-beginning-position 2))
-           (needs-update (not (equal start (car my/current-line)))))
-      (setq my/current-line (cons start end))
-      (when needs-update
-        (font-lock-fontify-block 3))))
-
-  (defun my/markdown-unhighlight ()
-    "Enable markdown concealing with selective reveal on current line"
-    (interactive)
-    (markdown-toggle-markup-hiding 'toggle)
-    (font-lock-add-keywords nil '((my/unhide-current-line)) t)
-    (add-hook 'post-command-hook #'my/refontify-on-linemove nil t))
-
-  (add-hook 'markdown-mode-hook #'my/markdown-unhighlight))
+  (add-hook 'markdown-mode-hook #'my/markdown-org-look))
