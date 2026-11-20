@@ -37,6 +37,7 @@ let
         # Leading --reveal/--reveal-rw flags bind further directories. Each is
         # judged and bound through one open descriptor, so a path swapped for a
         # symlink after the check cannot change what gets bound.
+        # One directory per flag: --reveal ~/a --reveal-rw ~/b
         refuse() { echo "''${0##*/}: refusing to reveal $1: $2" >&2; exit 1; }
         home=$(realpath -e "$HOME")
         project=$(pwd -P)
