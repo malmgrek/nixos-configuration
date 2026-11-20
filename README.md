@@ -93,6 +93,33 @@ itself, with no hidden component, and outside the project; anything else aborts
 the launch. The jail only makes the directory present -- add it to the agent
 yourself, e.g. with Claude Code's `/add-dir`.
 
+#### Editor AI
+
+Completion and chat in Doom Emacs and Neovim talk to one server only: the
+operator's own model server, reached through an SSH forward that is started by
+hand. Without the forward, requests fail at once, unless some other local
+program happens to be listening on the same port. Every ssh client here has
+`ExitOnForwardFailure yes`, so a forward whose port is already taken exits
+instead of quietly leaving requests to whatever holds it.
+`home/default.nix` declares the server in three session variables:
+
+- `HEROSTRATOS_BASE_URL`: the local end of the forward.
+- `HEROSTRATOS_MODEL`: the model every request names.
+- `HEROSTRATOS_API_KEY_FILE`: where the API key is read from.
+
+The key itself is in neither this repository nor the Nix store. Create its file
+readable only by you; the test keeps a second run from emptying an existing key:
+
+```sh
+[ -e ~/.config/herostratos/api-key ] || install -Dm600 /dev/null ~/.config/herostratos/api-key
+$EDITOR ~/.config/herostratos/api-key
+```
+
+Session variables are read at login, so a change to them needs a rebuild and a
+new login. To check what a desktop-launched editor sees, run
+`M-: (getenv "HEROSTRATOS_BASE_URL")` in Emacs or `:echo $HEROSTRATOS_BASE_URL` in
+Neovim.
+
 ### Desktop environment
 
 Currently I use an i3 based desktop environment that is included in the configuration as a module.

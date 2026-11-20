@@ -1,11 +1,10 @@
 ;; packages.el -*- lexical-binding: t; -*-
 
-;; GitHub Copilot (opt-in per buffer, see config.el)
-(package! copilot
-  :recipe (:host github :repo "copilot-emacs/copilot.el" :files ("*.el")))
-
 ;; gptel
 (package! gptel :recipe (:nonrecursive t))
+
+;; Inline completion on the editor LLM server
+(package! minuet)
 
 ;; Ruff
 (package! lazy-ruff

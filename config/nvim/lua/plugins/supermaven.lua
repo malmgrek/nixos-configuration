@@ -1,5 +1,5 @@
 -- Supermaven: Alternative AI completion with excellent multi-line suggestions
--- Uncomment to use instead of or alongside Copilot
+-- Uncomment to use instead of or alongside minuet
 return {
   {
     "supermaven-inc/supermaven-nvim",

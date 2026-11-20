@@ -72,72 +72,66 @@
 ;; ~~~~~~~~~~~
 ;;
 
-(defun my/read-openai-api-key ()
+;; Editor AI reaches only the server declared in home/default.nix (see the
+;; README's Editor AI section); nothing here names a host, model or key.
+(defun my/herostratos-env (var)
+  "Value of session variable VAR, which declares the editor LLM server."
+  (or (getenv var) (user-error "%s is unset; see the README's Editor AI section" var)))
+
+(defun my/herostratos-key ()
+  "The server's API key, read from its file on every request."
   (with-temp-buffer
-    (insert-file-contents "~/.openai-api-key")
+    (insert-file-contents (my/herostratos-env "HEROSTRATOS_API_KEY_FILE"))
     (string-trim (buffer-string))))
 
-;; GPTel
 (use-package! gptel
   :config
-  (setq gptel-default-mode 'markdown-mode
-        gptel-use-tools nil ; gptel defaults to t; nil keeps the model from calling any tool
-        gptel-api-key (my/read-openai-api-key)
-        gptel-model 'claude-haiku-4.5
-        gptel-backend (gptel-make-gh-copilot "Copilot"))
-  (gptel-make-ollama "Ollama"
-    :host "localhost:11434"
-    :stream t
-    :models '(qwen2.5-coder:3b deepseek-coder-v2:16b))
-  )
+  ;; gptel ships a ChatGPT backend as the default. Dropped before the reads
+  ;; below, so a failed read leaves no backend rather than a cloud one.
+  (setq gptel--known-backends nil
+        gptel-backend nil)
+  (let ((url (url-generic-parse-url (my/herostratos-env "HEROSTRATOS_BASE_URL")))
+        (model (intern (my/herostratos-env "HEROSTRATOS_MODEL"))))
+    (setq gptel-default-mode 'markdown-mode
+          gptel-use-tools nil ; gptel defaults to t; nil keeps the model from calling any tool
+          gptel-model model
+          gptel-backend (gptel-make-openai "Local"
+                          :protocol (url-type url)
+                          :host (format "%s:%d" (url-host url) (url-port url))
+                          :endpoint (concat (url-filename url) "/chat/completions")
+                          :key #'my/herostratos-key
+                          :stream t
+                          :models (list model)))))
 
-;; Github Copilot completion: off everywhere, opted into per buffer with `SPC t C'.
-;; NOTE: Requires `copilot-language-server` to be installed on system
-(defvar my/copilot-secret-file-regexp
-  (rx (or "/.env" "authinfo" "netrc" "secret" "credential" "npmrc" "pypirc"
-          "/.ssh/" "/.gnupg/" "/.password-store/" "/.aws/" "/.kube/" "/.docker/" "/gh/hosts"
-          "/id_rsa" "/id_ed25519" "/id_ecdsa" "/id_dsa"
-          (seq "." (or "gpg" "age" "pem" "key" "p12" "pfx" "kdbx") eos)))
-  "Files Copilot must never see, even on explicit opt-in.")
-
-(defun my/copilot-refuse-secrets (orig &optional arg)
-  "Refuse to enable `copilot-mode' in files that look like secrets.
-Enabling sends the whole buffer to the server, so the guard sits on the mode
-itself: M-x, `SPC t C' and `global-copilot-mode' all pass through it."
-  (let ((enable (cond ((eq arg 'toggle) (not (bound-and-true-p copilot-mode)))
-                      ((and (numberp arg) (< arg 1)) nil)
-                      (t t)))
-        (file (buffer-file-name (buffer-base-buffer)))
-        (case-fold-search t))
-    (when (and enable file
-               (string-match-p my/copilot-secret-file-regexp (file-truename file)))
-      (user-error "Copilot refused: %s looks like a secret file" file))
-    (funcall orig arg)))
-
-(advice-add 'copilot-mode :around #'my/copilot-refuse-secrets)
-
-(defun my/copilot-require-mode (&rest _)
-  "Refuse Copilot's manual commands unless `copilot-mode' is on.
-They talk to the server without the mode, which would skip the guard above."
-  (unless (bound-and-true-p copilot-mode)
-    (user-error "Copilot is off in this buffer; turn it on with SPC t C")))
-
-(dolist (cmd '(copilot-complete copilot-panel-complete))
-  (advice-add cmd :before #'my/copilot-require-mode))
-
-(map! :leader :desc "Copilot in this buffer" "t C" #'copilot-mode)
-
-(use-package! copilot
-  :bind (:map copilot-completion-map
-              ("<backtab>" . 'copilot-accept-completion)
-              ("C-<iso-lefttab>" . 'copilot-accept-completion-by-word)
-              ("C-n" . 'copilot-next-completion)
-              ("C-p" . 'copilot-previous-completion))
+;; Inline completion: off at startup; `SPC t C' turns it on for the session.
+(use-package! minuet
+  :commands minuet-auto-suggestion-mode
   :config
-  (add-to-list 'copilot-indentation-alist '(org-mode 2))
-  (add-to-list 'copilot-indentation-alist '(markdown-mode 2))
-  (add-to-list 'copilot-indentation-alist '(text-mode 2))
-  (add-to-list 'copilot-indentation-alist '(emacs-lisp-mode 2)))
+  ;; The provider's default endpoint is a cloud one. Cleared before the reads
+  ;; below, so a failed read leaves no endpoint rather than that one.
+  (setq minuet-provider 'openai-compatible)
+  (plist-put minuet-openai-compatible-options :end-point nil)
+  (let ((base (my/herostratos-env "HEROSTRATOS_BASE_URL"))
+        (model (my/herostratos-env "HEROSTRATOS_MODEL")))
+    (plist-put minuet-openai-compatible-options :end-point (concat base "/chat/completions"))
+    (plist-put minuet-openai-compatible-options :model model))
+  (plist-put minuet-openai-compatible-options :api-key #'my/herostratos-key)
+  ;; Reasoning would spend a suggestion's small token budget before any code.
+  ;; Engines differ in which switch they honour (MTPLX only the second).
+  (minuet-set-optional-options minuet-openai-compatible-options :reasoning_effort "none")
+  (minuet-set-optional-options minuet-openai-compatible-options
+                               :chat_template_kwargs '(:enable_thinking :false))
+  (map! :map minuet-active-mode-map
+        "<backtab>" #'minuet-accept-suggestion
+        "C-<iso-lefttab>" #'minuet-accept-suggestion-line
+        "C-n" #'minuet-next-suggestion
+        "C-p" #'minuet-previous-suggestion))
+
+(define-globalized-minor-mode my/minuet-global-mode minuet-auto-suggestion-mode
+  (lambda () (when (derived-mode-p 'prog-mode 'text-mode) (minuet-auto-suggestion-mode 1)))
+  :group 'minuet)
+
+(map! :leader :desc "AI completion (session)" "t C" #'my/minuet-global-mode)
 
 ;;
 ;; Nerd trees

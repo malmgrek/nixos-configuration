@@ -37,7 +37,7 @@
         // Required. This machine's own end of the SSH forward -- not the
         // host's address, which nothing answers on. The package appends the
         // endpoint path to it, so the `/v1` belongs here.
-        "baseURL": "http://127.0.0.1:8000/v1",
+        "baseURL": "http://127.0.0.1:18000/v1",
         // "apiKey": "<your-api-key-here>"
       },
       // Required. One entry per model, written down rather than discovered:

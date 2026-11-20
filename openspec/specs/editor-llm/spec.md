@@ -1,39 +1,45 @@
-# Spec Delta
+# editor-llm Specification
 
 ## Purpose
 
 States where the editors' AI features may send buffer contents, when they send
 anything at all, and where the credential they present comes from, so that
-editing a file never puts its contents on a service off this machine.
+editing a file never puts its contents on a third-party service.
 
-## ADDED Requirements
+## Requirements
 
-### Requirement: Editor AI reaches only the local server
+### Requirement: Editor AI reaches only the operator's server
 
 Every AI feature in Doom Emacs and Neovim -- inline completion and chat -- SHALL
-send requests only to the one server the configuration declares, on the
-loopback interface. No editor AI feature SHALL have a remote service as a
-backend or fallback.
+send requests only to the one address the configuration declares, a loopback
+port forwarded to the operator's own model server. No editor AI feature SHALL
+have any other backend or fallback, except a chat request to another host that
+the operator makes or approves.
 
-The boundary stops at that server: what it does with a request is decided where
-it runs, outside this configuration. That is accepted because the server is
-operated outside this repository, and the editors cannot see past its address.
+The boundary stops at that address: the forward and server behind it run
+outside this repository, so what happens beyond it is accepted as out of scope.
 
 #### Scenario: The server is down
 
-- **WHEN** the local server is not running and the operator requests a
+- **WHEN** the forward or the server is down and the operator requests a
   completion or sends a chat message
 - **THEN** the request fails, and nothing is sent to any other host
+
+#### Scenario: An approved tool call
+
+- **WHEN** the operator approves a chat tool call that reaches another host, as
+  *Chat sends only what the operator gives it* allows
+- **THEN** that one call goes to that host, and nothing else does
 
 #### Scenario: No cloud backend is selectable
 
 - **WHEN** the operator lists the backends or adapters a chat feature offers
-- **THEN** the local server is the only one
+- **THEN** the operator's server is the only one
 
 ### Requirement: The server is declared once
 
-The server's address and model name SHALL each be declared in exactly one place
-in this configuration, and every editor SHALL read them from there. Changing
+The server's address and model name SHALL each be declared once for the
+editors, and every editor SHALL read them from that declaration. Changing
 either SHALL need one edit and no change to any editor configuration.
 
 #### Scenario: The model changes
@@ -64,13 +70,21 @@ for the rest of that editor session.
 ### Requirement: Chat sends only what the operator gives it
 
 A chat feature SHALL send only the content the operator explicitly includes in
-a request. It SHALL offer the model no tools, so the model cannot read files,
-buffers or command output on its own.
+a request. It SHALL offer the model no tool unless the operator adds that tool
+to the chat. A tool that reaches any host but the operator's server SHALL run
+only after the operator approves that call.
 
 #### Scenario: The model asks for a file
 
-- **WHEN** a model's reply asks to read a file
+- **WHEN** a model's reply asks to read a file in a chat the operator has added
+  no tool to
 - **THEN** the file is not read, because no tool exists to read it
+
+#### Scenario: The model asks to fetch a web page
+
+- **WHEN** the operator has added the web-fetching tool to a chat and the model
+  asks it to fetch a page
+- **THEN** nothing is fetched until the operator approves that request
 
 ### Requirement: The credential never enters the repository or the store
 

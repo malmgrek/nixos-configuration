@@ -34,7 +34,21 @@ in
 
     # Enables installing with `npm install -g` and the sources go to $HOME/.npm-global
     NPM_CONFIG_PREFIX = "$HOME/.npm-global";
+
+    # The only server editor AI may reach: the local end of an SSH forward to
+    # the operator's model server. Only the key's path is declared; the key
+    # itself stays out of the repository and the store.
+    HEROSTRATOS_BASE_URL = "http://127.0.0.1:18000/v1";
+    HEROSTRATOS_MODEL = "qwen3.6-35b-a3b";
+    HEROSTRATOS_API_KEY_FILE = "$HOME/.config/herostratos/api-key";
   };
+
+  # A forward that cannot bind its local port exits rather than running without
+  # it, so editor requests never reach whatever else holds port 18000. mkBefore
+  # keeps it ahead of any Match block, where it would stop being global.
+  programs.ssh.extraConfig = lib.mkBefore ''
+    ExitOnForwardFailure yes
+  '';
 
   users.users.${nixosConfig.customParams.userName}.packages =
     with pkgs;
@@ -56,7 +70,6 @@ in
     in
     [
       # AI tools
-      unstable.copilot-language-server
       unstable.llm
 
       azure-cli # Azure CLI
