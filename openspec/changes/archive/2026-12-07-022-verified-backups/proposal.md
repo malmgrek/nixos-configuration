@@ -11,12 +11,14 @@ machine needs puts that copy at risk first.
 
 - A `backups` capability: one declared set of paths, replicated to every
   configured target.
-- Targets as a set, identified by repository URL, so a local directory, an SSH
-  host and rented object storage are one mechanism.
+- Targets as a set, identified by repository URL, so a local directory and an
+  SSH host are one mechanism.
 - `restic` via `services.restic.backups`; the passphrase comes from a root-only
   file this repository names but never contains.
-- Per-target freshness on the status bar, because a backup that stops reports
-  nothing.
+- Copies run on the operator's command, one per target, with no schedule:
+  the targets are removable media, attached at no regular time.
+- Per-target freshness on the status bar, because a copy nobody remembers to
+  run reports nothing.
 - A `runNixOSTest` bench driving real units but asserting against hand-written
   fixtures, and one backend-agnostic verification script shared by the bench and
   a cold restore from external media.
@@ -40,6 +42,9 @@ A new module, the first `tests/` entry that boots a machine, a block in
 
 Out of scope, with reasons: the concrete path list, which starts at secrets and
 grows as the procedure earns trust; retention and check cadences, which need a
-real repository to size; append-only remotes, deferred because credentials a
-thief could use to delete an offsite copy are a smaller risk than having no
-offsite copy; and the disk-space work, a separate problem this change precedes.
+real repository to size; a copy away from the machine, deferred because no
+such target is available yet, and with it append-only remotes, which only
+protect that copy; growing the protected set and migrating this machine, with
+a large external drive and a laptop reached over SSH as targets and the
+mounting of those drives, a later change that builds on this one; and the
+disk-space work, a separate problem this change precedes.

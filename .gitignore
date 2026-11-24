@@ -3,7 +3,7 @@ result
 .opencode*
 
 # Local backups taken before destructive git operations. Never published.
-backups/
+/backups/
 
 # An installed opencode agent can still write a plans/NNN-name/ folder into
 # whichever repository it runs in. The ones this replaced documented this

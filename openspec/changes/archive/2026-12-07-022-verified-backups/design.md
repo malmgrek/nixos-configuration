@@ -11,9 +11,14 @@
 | 5 | Root of trust is memorized, with a paper copy kept elsewhere | Breaks the circularity the capability forbids: no stored file of the operator's is needed to open the copy that holds their stored files. |
 | 6 | The bench drives with NixOS and asserts with literals | A test that reads its expectations from the declaration under test agrees with itself when the declaration is wrong, which is exactly the failure most likely to occur. |
 | 7 | One backend-agnostic verification script, shared by bench and cold restore | The drill then exercises the same code the bench does, so it is rehearsed rather than improvised, and the script needs nothing from this repository. |
-| 8 | Freshness is pulled and displayed; failures are pushed as notifications | "No copy was ever attempted" produces no event, so no notification can report it. Only a staleness read expresses it. |
+| 8 | Freshness is pulled and displayed; a failed copy shows in the run that made it | The operator runs every copy, so a failure is seen when it happens. "No copy was ever attempted" produces no event at all; only a staleness read expresses it. |
 | 9 | One systemd unit per target, none depending on another | An absent target is the normal state for removable media and for a host that is off. One unreachable target must not stop the others. |
 | 10 | The mechanism's local cache is placed explicitly, never defaulted | The root filesystem is nearly full. An unbounded cache under the running user's home is the one way this change could worsen the problem it is adjacent to. |
+| 11 | The manifest is kept outside this repository and lists a hand-chosen subset; a restore passes when every listed file returns with its checksum | This repository is published, and a full listing would name every password-store entry. An exact listing of live secrets would also fail on every routine change to agent state or a new entry. A subset with one file under every declared path still fails an empty or wrong declaration. |
+| 12 | A declaration with targets but no paths is refused at evaluation | The mechanism's module skips the backup step for an empty list and reports success, and verification then restores the previous, still-good copy. Nothing at run time would notice, so the error is stopped before a unit exists. |
+| 13 | Copies run on the operator's command; the module declares no timer | Every current target is removable media, attached at no regular time. A schedule would fail on most days, and routine failures teach the operator to ignore them. The staleness display is the reminder instead. |
+| 14 | Each run records its outcome as a world-readable stamp, and freshness is read from the stamps, not the repository | The status bar runs unprivileged while the passphrase is root-only, the media is usually detached, and a failed run leaves nothing in the repository to read. The cost is that the age is that of the last successful run: a copy deleted by other means still reads as fresh until the next drill. |
+| 15 | The module never creates a repository; each target is initialized once by hand | A copy to removable media that is not attached would otherwise create a fresh repository at the empty mount point, on the nearly full root filesystem, and report success. Failing instead makes the detached drive visible. |
 
 ## Context
 
@@ -23,9 +28,10 @@ motivation:
 - The root filesystem is at ninety-two percent. Anything requiring scratch space
   proportional to the protected set is unavailable, and a unit that fills the
   disk breaks the thing it was added to provide.
-- Targets are heterogeneous and intermittent by nature: removable media, a host
-  on the operator's local network, and rented storage. Only the last is reachable
-  at all times, and only the last is in a different place from the machine.
+- The only current target is removable media, attached when the operator
+  attaches it. A host reached over SSH and a larger drive arrive with the later
+  migration change; a target away from the machine is deferred until one is
+  available.
 - `openspec/specs/dotfiles` already states that data and state directories are
   beyond its reach, and accepts that. This capability is the other side of that
   boundary, so nothing here needs to move it.
@@ -53,16 +59,16 @@ motivation:
 - **The copies themselves.** A new module declares one
   `services.restic.backups.<target>` entry per configured target; a reader greps
   `services.restic.backups`. What it makes true of the built system is a systemd
-  timer and service per target, each invoking the mechanism against one
-  repository with the same path list. Remove the module and there are no timers,
-  no units and no copies — and nothing else in the configuration would report
+  service per target, started by the operator, each invoking the mechanism
+  against one repository with the same path list. Remove the module and there
+  are no units and no copies — and nothing else in the configuration would report
   that, which is precisely why the capability puts the burden of proof on an
   observed restore rather than on a successful build.
 - **Freshness.** `config/i3status-rs/config.toml` carries the block that displays
   each target's age. Without it the capability's visibility requirement is unmet
   and a stalled target becomes invisible; a reader greps the block's command
-  name. The command itself is the one place that reads repository state for
-  display rather than for restore.
+  name. The command reads only the outcome stamps each unit writes on stopping
+  (decision 14), so it needs no privilege and no attached media.
 - **Verification.** A `tests/` entry carries the bench — this repository's first
   test that boots a machine, where `tests/trusted-users.nix` only evaluates. A
   shell script, referenced by both the bench and the documented cold restore,
@@ -81,18 +87,15 @@ motivation:
   fixtures in the bench (decision 6), plus a cold restore compared against a
   manifest written by hand. This is the failure the whole verification design
   exists for.
-- **The disk fills and the units fail quietly** → the cache is placed explicitly
-  (decision 10) and the staleness display surfaces the stall. Headroom itself is
-  the separate disk change this one precedes.
-- **The first seed is tens of gigabytes over domestic upstream** → seed to
-  removable media at local speed, then copy that repository to the remote, rather
-  than uploading from scratch.
-- **Whoever takes the machine can delete the offsite copy** → accepted for now;
-  the reason is in `proposal.md` — Impact. An append-only remote is the upgrade
-  path, and it is a change of its own because it alters the credential model.
-- **The bench stays green while the real repository rots** → a scheduled
-  integrity check against each real repository, which is the only tier that can
-  read real bytes. Its cadence is deferred below; its existence is not.
+- **The operator forgets to copy** → the staleness display (decisions 8 and
+  13) shows each target's age without being asked.
+- **The disk fills and a copy fails** → the cache is placed explicitly
+  (decision 10), and the failure shows in the run the operator started.
+  Headroom itself is the separate disk change this one precedes.
+- **The bench stays green while the real repository rots** → an integrity check
+  against each real repository, run by the operator, which is the only tier
+  that can read real bytes. Its cadence is deferred below; its existence is
+  not.
 - **The paper secret was never actually written, or is wrong** → only a cold
   restore detects this. The drill is therefore scheduled before the protected set
   grows past secrets, while a failed restore still costs nothing.
@@ -104,9 +107,11 @@ because the value of each step depends on the one before it.
 
 1. Secrets only, one target, restore demonstrated. The protected set is a few
    hundred kilobytes, so a wrong declaration is cheap to discover.
-2. Remaining targets added, each one restored from before it is believed.
+2. Further targets added, each one restored from before it is believed.
 3. The protected set grows to the bulk data, by which time the procedure is the
    part that is already proved.
+
+Steps 2 and 3 belong to the later migration change; this change ends at step 1.
 
 Rollback is removing the module; it destroys no data, and leaves existing
 repositories readable by the mechanism's program and the passphrase alone.
@@ -117,5 +122,5 @@ repositories readable by the mechanism's program and the passphrase alone.
   requires the declaration to be authoritative, not to be complete on day one.
 - Retention and prune counts, and the cadence of the real-repository integrity
   check. Both want a real repository's size and growth to choose sensibly.
-- Which transport the host on the local network is reached by. It changes a
-  repository URL and nothing else.
+- Which transport a host reached over SSH uses. It changes a repository URL and
+  nothing else, and is the later migration change's to settle.

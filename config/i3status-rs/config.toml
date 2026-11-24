@@ -73,6 +73,11 @@ interval = 5
 format = " $icon $percentage $time"
 
 [[block]]
+block = "custom"
+command = "backup-age"
+interval = 600
+
+[[block]]
 block = "time"
 interval = 60
 format = " $icon $timestamp.datetime(f:'%a %Y-%m-%d %R %Z', l:en_US) "
