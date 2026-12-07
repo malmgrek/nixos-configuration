@@ -10,9 +10,7 @@ capability covers is not.
 Every copy currently lives in the same place as the machine. A copy that
 outlives the machine is deferred to a later change, because no target away from
 the machine is available yet; until then, losing the machine and its
-surroundings together loses every copy. Targets that need credentials beyond
-their location, such as rented object storage, are deferred with it, since
-only such a target would need them.
+surroundings together loses every copy.
 
 ## Requirements
 
@@ -35,16 +33,22 @@ present in it SHALL be copied to every target.
 - **THEN** no copy contains it, and the declaration is where a reader learns
   that
 
+#### Scenario: A path inside the protected set is excluded
+
+- **WHEN** a path under a declared path matches a declared exclusion
+- **THEN** no copy contains it, and the exclusion is where a reader learns that
+
 ### Requirement: A copy is made when the operator asks for it
 
 Each target SHALL receive a copy when the operator runs one command for it, and
-copies SHALL NOT start on their own. The limitation is accepted because every
-current target is removable media, attached at no regular time: a schedule
-would fail on most days and teach the operator to ignore its failures.
+copies SHALL NOT start on their own. The limitation is accepted because no
+current target is reachable at a regular time: the host reached over SSH is on
+the same network only some of the time, so a schedule would fail on most days
+and teach the operator to ignore its failures.
 
 #### Scenario: The operator runs a copy
 
-- **WHEN** the operator runs the copy command for a target that is attached
+- **WHEN** the operator runs the copy command for a target that is reachable
 - **THEN** that target receives a copy of the protected set
 
 #### Scenario: No copy is asked for
@@ -121,7 +125,8 @@ anything else, provided the secret that opens the copy is not among them.
 
 A restore SHALL require no module, no evaluated configuration and no host of
 this configuration. The location of the copy, the restore secret and the
-mechanism's own program SHALL be sufficient, so that a restore works from
+mechanism's own program SHALL be sufficient, together with, for a copy on a
+host, the operator's own way into that host, so that a restore works from
 unfamiliar hardware and from external media.
 
 #### Scenario: Restoring on a foreign system
@@ -129,7 +134,16 @@ unfamiliar hardware and from external media.
 - **WHEN** a restore is performed on a system that has never evaluated this
   configuration
 - **THEN** the protected set is recovered using only the copy's location, the
-  restore secret and the mechanism's program
+  restore secret and the mechanism's program, and for a copy on a host, the
+  operator's own way into that host
+
+#### Scenario: The machine that held the copy key is gone
+
+- **WHEN** a copy on a host is restored after the machine whose key wrote it is
+  lost
+- **THEN** it is reached over SSH with a new key that the host's
+  administrator authorizes for the copy account, and the route needs nothing
+  from the lost key
 
 ### Requirement: Verification compares against independently authored expectations
 
@@ -176,7 +190,7 @@ target SHALL fail visibly to the operator who ran it.
 - **THEN** its age still reads from the last successful run, until the next
   restore drill shows otherwise; this is accepted because the age is read from
   a record each run leaves, and reading the copy itself would need the restore
-  secret and the attached media, neither of which the display has
+  secret and access to the target, neither of which the display has
 
 ### Requirement: A build does not prove a backup
 
@@ -199,3 +213,24 @@ believed on the strength of the last restore performed.
   against independently authored expectations
 - **THEN** that target counts as protecting the set, until the declaration or
   the target changes
+
+### Requirement: A host target accepts file transfer only
+
+The credential a copy uses to reach a host target SHALL permit file transfer,
+confined by the host to the area holding the copies, and nothing else. It can
+still overwrite or delete those copies, or fill the host's disk; this is
+accepted because using it needs root on this machine first, and an append-only
+target is deferred together with the copy away from the machine.
+
+#### Scenario: The copy credential asks for a shell
+
+- **WHEN** the copy's credential is used to open a shell or run a command on the
+  host
+- **THEN** the host refuses, and only file transfer is available
+
+#### Scenario: The copy credential reaches beyond the copies
+
+- **WHEN** the copy's credential is used to read or write anything on the host
+  outside the area holding the copies, including the host's own login settings
+- **THEN** none of it is visible, so the credential cannot be widened from this
+  machine

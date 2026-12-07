@@ -108,7 +108,6 @@ let
       cmds = {
         rofi = rofiCmd;
         away = "${away-mode}/bin/away-mode";
-        hibernate = "systemctl hibernate";
         lock = "loginctl lock-session";
         logout = "i3-msg exit";
         poweroff = "systemctl poweroff";

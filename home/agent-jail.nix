@@ -34,6 +34,13 @@ let
           uvPythonBind=(--ro-bind "$uvPythonDir" "$uvPythonDir")
         fi
 
+        # The profile links dangle on a fresh or restored system until a user
+        # profile exists; a dangling one would abort bwrap the same way.
+        profileBinds=()
+        for p in "$HOME/.nix-profile" "$HOME/.local/state/nix/profile"; do
+          if [ -e "$p" ]; then profileBinds+=(--ro-bind "$p" "$p"); fi
+        done
+
         # Leading --reveal/--reveal-rw flags bind further directories. Each is
         # judged and bound through one open descriptor, so a path swapped for a
         # symlink after the check cannot change what gets bound.
@@ -100,8 +107,7 @@ let
           --size 2147483648 --tmpfs /dev/shm \
           --tmpfs /tmp \
           --bind "$stateDir" "$HOME" \
-          --ro-bind "$HOME/.nix-profile" "$HOME/.nix-profile" \
-          --ro-bind "$HOME/.local/state/nix/profile" "$HOME/.local/state/nix/profile" \
+          "''${profileBinds[@]}" \
           "''${uvPythonBind[@]}" \
           --setenv NIX_REMOTE daemon \
           "''${revealBinds[@]}" \

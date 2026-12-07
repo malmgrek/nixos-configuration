@@ -53,20 +53,15 @@ in
   users.users.${nixosConfig.customParams.userName}.packages =
     with pkgs;
     let
-      tex = (
-        texlive.combine {
-          inherit (texlive)
-            scheme-medium
-            wrapfig
-            ulem
-            amsmath
-            hyperref
-            capt-of
-            metafont
-            beamer
-            ;
-        }
-      );
+      tex = texliveMedium.withPackages (ps: with ps; [
+        wrapfig
+        ulem
+        amsmath
+        hyperref
+        capt-of
+        metafont
+        beamer
+      ]);
     in
     [
       # AI tools

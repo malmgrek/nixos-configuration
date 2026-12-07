@@ -3,7 +3,7 @@
 let
   pkgs = import <nixpkgs> { };
   keys = import <nixpkgs/nixos/tests/ssh-keys.nix> pkgs;
-  repo = "sftp:root@server:/srv";
+  repo = "sftp:backup@server:/repo";
   verify = ../restore/verify.sh;
   # Written here, never derived from the module: a wrong declaration must fail.
   manifest = pkgs.writeText "manifest" ''
@@ -39,13 +39,25 @@ pkgs.testers.runNixOSTest {
   nodes = {
     server = {
       services.openssh.enable = true;
-      users.users.root.openssh.authorizedKeys.keys = [ keys.snakeOilEd25519PublicKey ];
+      # As the other machine is set up: a dedicated account held to sftp
+      # inside a root-owned chroot, so the key reaches only the repository.
+      users.users.backup = {
+        isNormalUser = true;
+        openssh.authorizedKeys.keys = [ keys.snakeOilEd25519PublicKey ];
+      };
+      services.openssh.extraConfig = ''
+        Match User backup
+          ForceCommand internal-sftp
+          ChrootDirectory /srv/chroot
+          AllowTcpForwarding no
+      '';
     };
 
     client = { lib, ... }: {
       imports = [ ../backups.nix sshClient ];
       backups = {
         paths = [ "/fixture" ];
+        exclude = [ "/fixture/skip" ];
         targets = {
           remote = "${repo}/main";
           absent = "/mnt/absent/restic";
@@ -73,7 +85,7 @@ pkgs.testers.runNixOSTest {
 
     start_all()
     server.wait_for_unit("sshd.service")
-    server.succeed("mkdir -p /srv")
+    server.succeed("install -d -m 755 -o root /srv/chroot && install -d -m 700 -o backup /srv/chroot/repo")
     for m in (client, foreign):
         m.wait_for_unit("multi-user.target")
         m.succeed("install -Dm600 ${keys.snakeOilEd25519PrivateKey} /root/.ssh/id_ed25519")
@@ -84,6 +96,7 @@ pkgs.testers.runNixOSTest {
         "chmod 600 /etc/restic/password",
         "printf 'alpha\\n' > /fixture/a",
         "printf 'beta\\n' > /fixture/sub/b",
+        "mkdir -p /fixture/skip && printf 'gamma\\n' > /fixture/skip/c",
         "restic-remote init",
     )
 
@@ -95,6 +108,18 @@ pkgs.testers.runNixOSTest {
         client.succeed("systemctl is-failed restic-backups-absent.service")
         assert age() == "backup: absent failed, remote 0d", age()
         client.succeed("sh ${verify} ${repo}/main /etc/restic/password ${manifest}")
+
+    with subtest("an excluded path is not in the copy"):
+        listing = client.succeed("restic-remote ls latest")
+        assert "/fixture/a" in listing and "/fixture/skip" not in listing, listing
+
+    with subtest("the copy key transfers files but runs no command"):
+        out = client.execute("timeout 20 ssh -T backup@server 'echo shell-ran' </dev/null 2>&1")[1]
+        assert "shell-ran" not in out and "sftp connections only" in out, out
+
+    with subtest("the copy key sees only the chroot"):
+        out = client.succeed("echo 'ls /' | sftp -b - backup@server")
+        assert "repo" in out and "etc" not in out and "home" not in out, out
 
     with subtest("3.3: restore on a node without this configuration"):
         foreign.succeed("echo test-passphrase > /tmp/pw")

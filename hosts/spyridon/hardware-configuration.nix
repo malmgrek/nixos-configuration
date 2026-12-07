@@ -17,7 +17,6 @@ with lib; {
     "rtsx_pci_sdmmc"
   ];
   boot.initrd.kernelModules = [
-    "dm-snapshot"
     "acpi_call"    # Makes tlp work for newer thinkpads
   ];
   boot.kernelParams = [ "acpi_backlight=native" ];
@@ -37,27 +36,6 @@ with lib; {
   # time of release.
 
   boot.extraModulePackages = with config.boot.kernelPackages; [ acpi_call ];
-
-  fileSystems."/" =
-    { device = "/dev/disk/by-uuid/06453e21-c4bc-4bec-bfaf-54e77e6a8d53";
-      fsType = "ext4";
-    };
-
-  fileSystems."/boot" =
-    { device = "/dev/disk/by-uuid/F4FB-9887";
-      fsType = "vfat";
-    };
-
-  boot.initrd.luks.devices = {
-    "nixos" = {
-      device = "/dev/disk/by-uuid/fe1d5131-3d59-4f8a-96b0-9c85d0bee0d9";
-      preLVM = true;
-    };
-  };
-
-  swapDevices = [
-    { device = "/dev/disk/by-uuid/c13767db-2f81-462d-807b-99025e64dbf8"; }
-  ];
 
   # I have tried my best looking for power management hacks. The fan of
   # my Lenovo P14s keeps quite loud noise when running on NixOS. However,

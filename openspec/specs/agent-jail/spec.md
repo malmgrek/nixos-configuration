@@ -136,6 +136,11 @@ one project's agent history from every other project's.
   creates, and the directories revealed at launch together with the parents
   leading to them -- and no other directory of the operator's real home
 
+#### Scenario: A user with no Nix profile still launches
+- **WHEN** `~/.nix-profile` or `~/.local/state/nix/profile` is absent or
+  dangling on the host, as after a restore onto a fresh system
+- **THEN** every jailed command MUST still launch, without that path bound
+
 ### Requirement: System configuration is present and read-only
 
 A jailed session SHALL have the host's system configuration directory

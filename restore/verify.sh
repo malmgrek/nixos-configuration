@@ -1,7 +1,8 @@
 #!/bin/sh
-# Restores the latest snapshot to a temporary directory and compares it with a
-# hand-written manifest. Needs only restic and coreutils, nothing from this
-# repository, so the cold restore drill runs the same code as the bench.
+# Restores the manifest's files from the latest snapshot to a temporary
+# directory and compares them with the hand-written manifest. Needs only restic
+# and coreutils, nothing from this repository, so the cold restore drill runs
+# the same code as the bench.
 set -eu
 
 usage() {
@@ -9,9 +10,10 @@ usage() {
 usage: $0 REPOSITORY PASSWORD_FILE MANIFEST
        $0 --self-test
 
-Restores the latest snapshot of REPOSITORY and exits non-zero unless every
-file in MANIFEST was restored with its checksum. Files the manifest does not
-list are allowed. MANIFEST lines are sha256sum output with absolute paths:
+Restores the files in MANIFEST from the latest snapshot of REPOSITORY and
+exits non-zero unless every one came back with its checksum. Nothing else is
+restored, so the drill fits in memory whatever the snapshot's size. MANIFEST
+lines are sha256sum output with absolute paths:
   <sha256>  /path/as/backed/up
 EOF
 }
@@ -26,12 +28,17 @@ verify() {
     echo "manifest has a line not in '<sha256>  /path' form: $manifest" >&2
     return 1
   fi
+  # One --include per path; glob characters escaped so each matches itself.
+  set --
+  while IFS= read -r line; do
+    set -- "$@" --include "$(printf '%s' "${line#*  }" | sed 's/[][*?\\]/\\&/g')"
+  done <"$manifest"
   dir=$(mktemp -d)
   # Subshell so the trap removes restored secrets; dash skips EXIT on signals.
   (
     trap 'rm -rf "$dir"' EXIT
     trap 'exit 1' INT TERM HUP
-    restic -r "$repo" --password-file "$pw" restore latest --target "$dir" >/dev/null
+    restic -r "$repo" --password-file "$pw" restore latest --target "$dir" "$@" >/dev/null
     # Absolute manifest paths are re-rooted at the restore directory.
     if sed 's|  /|  ./|' "$manifest" | (cd "$dir" && sha256sum --check --strict --quiet -); then
       echo "OK: restore matches $manifest"
@@ -48,6 +55,7 @@ self_test() {
   mkdir -p "$t/data/sub"
   printf 'alpha\n' >"$t/data/a"
   printf 'beta\n' >"$t/data/sub/b"
+  printf 'alpha\n' >"$t/data/sp ace [a]*"
   printf 'self-test\n' >"$t/pw"
   restic -q -r "$t/repo" --password-file "$t/pw" init >/dev/null
   restic -q -r "$t/repo" --password-file "$t/pw" backup "$t/data" >/dev/null
@@ -56,7 +64,7 @@ self_test() {
   # its expectations from what it compares would agree with itself.
   a=b6a98d9ce9a2d9149288fa3df42d377c3e42737afdcdaf714e33c0a100b51060
   b=f2c82decdd7181cf98945929a62598db7e6b477e11f6e0eb0ae97020eff151ad
-  printf '%s  %s\n' "$a" "$t/data/a" "$b" "$t/data/sub/b" >"$t/good"
+  printf '%s  %s\n' "$a" "$t/data/a" "$b" "$t/data/sub/b" "$a" "$t/data/sp ace [a]*" >"$t/good"
   printf '%s  %s\n' "$a" "$t/data/a" >"$t/subset"
   printf '%s  %s\n' "$a" "$t/data/a" "$a" "$t/data/sub/b" >"$t/bad-sum"
   printf '%s  %s\n' "$a" "$t/data/a" "$a" "$t/data/c" >"$t/missing"
@@ -76,6 +84,12 @@ self_test() {
       echo "FAIL: $m manifest accepted"; fail=1
     fi
   done
+  # The subset restore, seen before its directory is removed: only a comes back.
+  restic() { command restic "$@" && find "$dir" -type f >"$t/restored"; }
+  verify "$t/repo" "$t/pw" "$t/subset" >/dev/null 2>&1
+  unset -f restic
+  [ "$(wc -l <"$t/restored")" = 1 ] && grep -q '/data/a$' "$t/restored" \
+    || { echo "FAIL: subset restore brought back unlisted files"; fail=1; }
   [ "$fail" = 0 ] && echo "self-test passed"
   return "$fail"
 }

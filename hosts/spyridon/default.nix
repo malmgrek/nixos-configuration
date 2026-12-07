@@ -15,6 +15,9 @@
 
     # Optional
     ../../backups.nix
+    ../../backup-set.nix
+    ../../disk-layout.nix
+    ../../secure-boot.nix
     ../../home
     ../../i3.nix
     # ../../nvidia.nix
@@ -34,25 +37,7 @@
     };
     lightMode.enable = false;
 
-    # Secrets only until a cold restore has succeeded; see change 022.
-    backups = {
-      paths = map (p: "/home/${customParams.userName}/${p}") [
-        ".password-store"
-        ".gnupg"
-        ".ssh"
-      ];
-      targets.local = "/mnt/backup/restic";
-    };
-
-    # Use the systemd-boot EFI boot loader
-    # TODO: Try grub
-    boot = {
-      loader = {
-        systemd-boot.enable = true;
-        efi.canTouchEfiVariables = true;
-        grub.useOSProber = true;
-      };
-    };
+    diskLayout.device = "/dev/nvme0n1";
 
     networking.hostName = "spyridon";
     time.timeZone = "Europe/Helsinki";

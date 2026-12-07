@@ -40,8 +40,6 @@
     zstd # opt: Undo-fu-session/undo-tree compression
     aspell
     aspellDicts.en
-    aspellDicts.en-computers
-    aspellDicts.en-science
     languagetool
     editorconfig-core-c
     sqlite

@@ -64,6 +64,7 @@ exceptions: the project directory is the whole world.
 
 | Path | Access | Why |
 | ---- | ------ | --- |
+| `~/Code/my/herostratos` | read+write | The other machine's nix-darwin configuration, which holds the backup target's account and SSH settings. |
 
 `Access` is `read` or `read+write`. A path absent from this table is forbidden
 even if a similar one is present.

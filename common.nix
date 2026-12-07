@@ -238,7 +238,7 @@ with lib; {
 
     # File system
     pcmanfm       # File browser with GUI
-    jmtpfs        # Mount Android
+    # TODO: Android (MTP) mounting needs a tool; jmtpfs was removed in 26.11.
     gparted       # Disk formatter (run as sudo)
     ntfs3g        # Enable mounting NTFS (windows) filesystems
     syncthing     # Continuous file synchronization
