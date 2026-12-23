@@ -5,19 +5,23 @@
 # TODO: Networking localhost, hostName
 #
 
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, inputs, ... }:
 
 with lib; {
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  # The flake supplies <nixpkgs> through NIX_PATH and the registry instead.
+  nix.channel.enable = false;
 
   imports = [
     # Introduces options that are assumed
     # available in all Nix modules
     ./options.nix
+    # command-not-found's database ships only in channels; this replaces it.
+    (inputs.nix-index-database + "/nixos-module.nix")
   ];
 
-  nixpkgs.overlays = import ./overlays.nix;
+  nixpkgs.overlays = import ./overlays.nix inputs;
   nixpkgs.config.allowUnfree = true;
 
   # The only declaration of EDITOR, and nothing layers over it. Plain vim on

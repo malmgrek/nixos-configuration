@@ -1,9 +1,9 @@
 # The disk layout, shared by the rehearsal and the real install. Space past the
 # LUKS partition is left without a partition for Ubuntu's own installer.
-{ config, lib, ... }:
+{ config, lib, inputs, ... }:
 
 {
-  imports = [ ((import ./pins.nix).disko + "/module.nix") ];
+  imports = [ (inputs.disko + "/module.nix") ];
 
   options.diskLayout.device = lib.mkOption {
     type = lib.types.str;

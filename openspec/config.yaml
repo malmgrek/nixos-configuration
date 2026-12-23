@@ -43,10 +43,10 @@ rules:
       ~15 lines of description. Every task changes code; verifying another task is
       part of that task, not a task of its own.
     - 'The narrowest real check is evaluating the system derivation:
-      "nix-instantiate ''<nixpkgs/nixos>'' -A system -I
-      nixos-config=./hosts/<host>". Name the host directory in the repository
-      rather than the /etc/nixos symlink, so the command runs for anyone who
-      clones it. Use "nixos-rebuild build" when
+      "nix eval --raw
+      .#nixosConfigurations.<host>.config.system.build.toplevel.drvPath". The
+      flake sees only files git knows, so a new file must be "git add -N"-ed
+      before any check runs. Use "nixos-rebuild build --flake .#<host>" when
       the change only shows up once something is built, and the narrowest
       grep when it is a file''s content rather than its evaluation. Checks
       needing hardware, a display or a running service cannot stand alone --

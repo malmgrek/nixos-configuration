@@ -7,16 +7,14 @@
 # failure. The two controls at the end must grant nothing, so a predicate that
 # rejected everything would not read as correct.
 #
-#   ! (nix-instantiate --eval --strict tests/trusted-users.nix | grep -q false)
+#   nix-instantiate --eval --strict tests/trusted-users.nix | grep -v false | grep -q true
 #
-# Every attribute must be true. Pure evaluation: nothing is written to the
-# store.
+# Every attribute must be true. Evaluation only: nothing is built, though
+# reading the flake copies its tracked files to the store.
 let
-  host = ../hosts/spyridon;
+  host = (builtins.getFlake (toString ../.)).nixosConfigurations.spyridon;
 
-  config = module: (import <nixpkgs/nixos> {
-    configuration = { imports = [ host module ]; };
-  }).config;
+  config = module: (host.extendModules { modules = [ module ]; }).config;
 
   failing = module:
     builtins.filter (a: !a.assertion) (config module).assertions;

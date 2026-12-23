@@ -1,9 +1,9 @@
 # Secure Boot: lanzaboote signs the boot files with the operator's own keys,
 # created by `sbctl create-keys` before the first install.
-{ lib, pkgs, ... }:
+{ lib, pkgs, inputs, ... }:
 
 let
-  lanzaboote = (import ./pins.nix).lanzaboote;
+  inherit (inputs) lanzaboote;
 in
 {
   # The module file rather than upstream's nixosModules, which would need pkgs

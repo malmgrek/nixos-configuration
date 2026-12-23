@@ -15,14 +15,29 @@ The most important sources of inspiration have been
 
 I installed NixOS through USB. The installer doesn't do any disk partitioning or formatting, so one needs to do that by oneself, e.g. according to the official manual instructions.
 
-After installing NixOS on a machine, symlink the file
-`./hosts/awesomename/configuration.nix` at `/etc/nixos/configuration.nix`, and run
+The repository is a flake with one `nixosConfigurations` entry per host, each
+listed in `flake.nix` and named after its directory under `./hosts/`. The
+hostname picks which one is built:
 
 ```shell
-sudo nixos-rebuild switch
+nixos-rebuild switch --flake ~/NixOS --sudo
 ```
 
-If all went well, boot to the system.
+Every input, nixpkgs included, is pinned in `flake.lock`, so an update is a
+commit that can be reverted. Run these from `~/NixOS`:
+
+| Task | Command |
+| ---- | ------- |
+| Update every input | `nix flake update`, rebuild, `git commit flake.lock` |
+| Update one input | `nix flake update nixpkgs-unstable` |
+| Preview before switching | `nixos-rebuild build --flake .` then `nix store diff-closures /run/current-system ./result` |
+| Try without making it the boot default | `nixos-rebuild test --flake . --sudo` (a reboot undoes it) |
+| Upgrade the NixOS release | change `nixos-26.11` in `flake.nix`, then `nix flake update nixpkgs` and rebuild; leave `system.stateVersion` alone |
+| Roll back | pick an older generation at boot, or restore the previous `flake.lock` from git and rebuild |
+| Free disk space | `sudo nix-collect-garbage --delete-older-than 14d` (`-d` keeps no older generation to boot) |
+
+disko and lanzaboote follow release tags in `flake.nix`, so updating them is an
+edit of the tag. A new file is invisible to the flake until `git add`.
 
 Where the repository itself sits is no longer free, though. Some dotfiles are
 read from the working tree at runtime instead of being copied into the Nix
@@ -119,6 +134,26 @@ Session variables are read at login, so a change to them needs a rebuild and a
 new login. To check what a desktop-launched editor sees, run
 `M-: (getenv "HEROSTRATOS_BASE_URL")` in Emacs or `:echo $HEROSTRATOS_BASE_URL` in
 Neovim.
+
+#### Nix in coding projects
+
+A jailed agent can read the whole Nix store, and so can every local user. Project
+source that reaches the store is therefore readable from every other project's
+session, even though the jail hides the home directory. This is accepted because
+Nix makes the store readable to every local user by design, and the jail does
+not change that. Two habits keep project source out of it:
+
+- **Nix supplies tools only.** Keep a project's Nix files in `nix/` and enter
+  them as a path flake: `use flake path:./nix` in `.envrc`, or
+  `nix develop path:./nix`. That copies only `nix/` to the store, while a flake
+  at the project root, or `?dir=nix`, copies every tracked file. nixpkgs comes
+  from the project's own `nix/flake.lock`, not `<nixpkgs>`, which follows the
+  system and moves with it. A classic `shell.nix` is fine too, if it never
+  refers to project files.
+- **Project paths are strings set by the shell.** A path literal such as
+  `./src` put into a Nix string is copied to the store. Set `PYTHONPATH` and
+  the like in `.envrc` (`path_add PYTHONPATH src`) or in a `shellHook` with
+  `$(git rev-parse --show-toplevel)`.
 
 ### Desktop environment
 

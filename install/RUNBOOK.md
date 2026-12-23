@@ -44,8 +44,14 @@ and a copy from it would land in the real repository.
   `mkdir /repo /share && mount -t 9p -o trans=virtio,version=9p2000.L,ro repo /repo && mount -t 9p -o trans=virtio,version=9p2000.L,ro share /share`.
   Check: `ls /repo/hosts/rehearsal /share/manifest` lists both.
 
+- [ ] Enable flakes for this shell, since the installer has them off:
+  `export NIX_CONFIG='extra-experimental-features = nix-command flakes'`.
+  If a later step refuses `/repo` as a git repository, which is read-only and
+  owned by the host's user, use `path:/repo` in its place and record that here.
+  Check: `nix flake metadata /repo` lists the inputs.
+
 - [ ] Apply the layout, typing a LUKS passphrase when asked:
-  `"$(nix-build '<nixpkgs/nixos>' -A config.system.build.diskoScript -I nixos-config=/repo/hosts/rehearsal --no-out-link)"`.
+  `"$(nix build --no-link --print-out-paths /repo#nixosConfigurations.rehearsal.config.system.build.diskoScript)"`.
   Check: `lsblk -f /dev/vda` shows a 1G vfat partition at `/mnt/boot`, a 600G
   `crypto_LUKS` partition holding `cryptroot` ext4 at `/mnt`, and
   `sfdisk --list-free /dev/vda` shows the remaining space free.
@@ -55,7 +61,7 @@ and a copy from it would land in the real repository.
   Check: `ls /mnt/var/lib/sbctl/keys/db/db.key` exists.
 
 - [ ] Install, setting root's password when asked:
-  `NIXOS_CONFIG=/repo/hosts/rehearsal/default.nix nixos-install --root /mnt`.
+  `nixos-install --root /mnt --flake /repo#rehearsal`.
   If the boot loader step cannot sign, record it here and fall back to
   upstream's order: install with `boot.lanzaboote.enable = false`, then switch.
   Check: it ends with `installation finished!` and
@@ -143,8 +149,8 @@ and a copy from it would land in the real repository.
   Check: `efibootmgr` prints `BootOrder` starting with NixOS..
 
 - [ ] Rebuild NixOS and confirm Ubuntu's loader and entry survive: mount the
-  repository as in pass 1, then
-  `nixos-rebuild boot -I nixos-config=/repo/hosts/rehearsal`, and reboot.
+  repository and, in the root shell, enable flakes as in pass 1, then
+  `nixos-rebuild boot --flake /repo#rehearsal`, and reboot.
   Check: `/boot/EFI/ubuntu/shimx64.efi` and `ubuntu.conf` still exist, and
   NixOS's menu lists its generations and Ubuntu.
 
@@ -164,7 +170,7 @@ The wipe starts only when every step here has passed in this sitting.
   Check: every box above is ticked.
 
 - [ ] Apply tasks 4.1 and 4.2 and commit.
-  Check: `nixos-rebuild build -I nixos-config=./hosts/spyridon` and
+  Check: `nixos-rebuild build --flake .#spyridon` and
   `nix-build tests/backups.nix --no-out-link` both succeed.
 
 - [ ] Push the repository after `tests/publishable.sh` and reading
@@ -227,18 +233,20 @@ The wipe starts only when every step here has passed in this sitting.
 - [ ] Fetch this repository from its public remote into `/root/NixOS`.
   Check: `git -C /root/NixOS log -1` shows the pushed commit carrying 4.1.
 
+- [ ] Enable flakes for this shell, as in pass 1:
+  `export NIX_CONFIG='extra-experimental-features = nix-command flakes'`.
+  Check: `nix flake metadata /root/NixOS` lists the inputs.
+
 - [ ] Apply the layout, typing the LUKS passphrase:
-  `"$(nix-build '<nixpkgs/nixos>' -A config.system.build.diskoScript -I nixos-config=/root/NixOS/hosts/spyridon --no-out-link)"`.
+  `"$(nix build --no-link --print-out-paths /root/NixOS#nixosConfigurations.spyridon.config.system.build.diskoScript)"`.
   Check: `lsblk -f /dev/nvme0n1` shows the 1G vfat at `/mnt/boot`, the 600G
   `crypto_LUKS` with `cryptroot` at `/mnt`, and the rest free.
 
 - [ ] Create the Secure Boot keys and place them, as in pass 1.
   Check: `ls /mnt/var/lib/sbctl/keys/db/db.key` exists.
 
-- [ ] Register the configuration's second channel, which the installer lacks,
-  then install, setting root's password when asked:
-  `nix-channel --add https://nixos.org/channels/nixpkgs-unstable nixpkgs-unstable && nix-channel --update nixpkgs-unstable`,
-  then `NIXOS_CONFIG=/root/NixOS/hosts/spyridon/default.nix nixos-install --root /mnt`.
+- [ ] Install, setting root's password when asked:
+  `nixos-install --root /mnt --flake /root/NixOS#spyridon`.
   Check: `installation finished!`, and `nixos-enter --root /mnt -c 'sbctl verify'`
   reports every `nixos-generation-*.efi` as signed.
 
@@ -290,13 +298,9 @@ The wipe starts only when every step here has passed in this sitting.
   `cd ~/restore-drill && sudo env TMPDIR=/var/tmp nix-shell -p restic --run 'sh ./verify.sh sftp:backup@herostratos.local:/spyridon /etc/restic/password ./manifest'`.
   Check: `OK: restore matches ./manifest`.
 
-- [ ] Give root the second channel again, since nixos-install copies only
-  `nixos`, and rebuild from the restored checkout:
-  `sudo nix-channel --add https://nixos.org/channels/nixpkgs-unstable nixpkgs-unstable`,
-  then `sudo nix-channel --update` of all channels (naming one fails on the
-  `nixos` channel the install copied in), then
-  `sudo nixos-rebuild switch -I nixos-config=/home/<user>/NixOS/hosts/spyridon`.
-  Check: `sudo nix-channel --list` names both channels, the rebuild succeeds and the desktop session starts after logging in again.
+- [ ] Rebuild from the restored checkout, as the user:
+  `nixos-rebuild switch --flake ~/NixOS --sudo`.
+  Check: the rebuild succeeds and the desktop session starts after logging in again.
 
 - [ ] On the Mac, remove the drill key's line.
   Check: `sudo awk '{print $NF}' /Users/backup/.ssh/authorized_keys` prints

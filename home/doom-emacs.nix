@@ -18,8 +18,6 @@
   # Doom dependencies
   users.users.${config.customParams.userName}.packages = with pkgs; [
 
-    # emacsUnstable  # bleeding edge
-    # emacs  # default
     ((emacsPackagesFor emacs).emacsWithPackages (epkgs: [
       epkgs.vterm
       # epkgs.lsp-bridge  # Fast LSP client but not much faster than emacs-lsp-booster
